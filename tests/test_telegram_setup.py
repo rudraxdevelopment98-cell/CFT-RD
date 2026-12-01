@@ -25,3 +25,19 @@ def test_upsert_env_creates_missing_file(tmp_path):
     p = tmp_path / ".env"
     upsert_env(str(p), {"TELEGRAM_CHAT_ID": 7})
     assert p.read_text() == "TELEGRAM_CHAT_ID=7\n"
+
+
+def test_admin_setup_writes_settings_after_a_correct_code(tmp_path, monkeypatch):
+    import tools.admin_setup as a
+    from bot import totp
+    env = tmp_path / ".env"
+    env.write_text("PORTAL_USER=viewer\n")
+    secret = "JBSWY3DPEHPK3PXP"
+    monkeypatch.setattr(a.totp, "new_secret", lambda: secret)
+    answers = iter(["owner", totp.now_code(secret)])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    monkeypatch.setattr(a.getpass, "getpass", lambda *_: "a-long-admin-password")
+    a.main(str(env))
+    text = env.read_text()
+    assert "PORTAL_ADMIN_USER=owner" in text and f"PORTAL_ADMIN_TOTP={secret}" in text
+    assert "PORTAL_USER=viewer" in text

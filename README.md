@@ -95,24 +95,31 @@ sample** in `research/` (see `RESEARCH.md`):
 FX majors were tested and **dropped** — no reliable edge. Re-run the research
 monthly (`python -m research.lab`) and retire any sleeve that stops working.
 
-## Portal (read-only monitoring)
+## Portal (monitoring + admin)
 ```bash
-PORTAL_PASSWORD=choose-one python -m portal     # http://127.0.0.1:8080
+python -m portal                  # http://127.0.0.1:8080 (reads PORTAL_* from .env)
+python -m tools.admin_setup       # once: admin password + authenticator app
 ```
-Shows bot health (online / waiting / offline), run mode, today's P&L, total
-equity, win rate, max drawdown, the equity curve, every market with its
-strategy and live P&L, and recent trades. Refreshes every 10 s.
+Shows bot health, run mode, today's P&L, equity, win rate, max drawdown, fees,
+the equity curve, every market with its strategy and live P&L, and recent
+trades. Refreshes every 10 s.
 
-It **cannot change anything**: only GET routes exist and it opens
-`trading.db` in SQLite read-only mode. Every page needs the username/password
-(`PORTAL_USER`, default `admin`, and `PORTAL_PASSWORD`).
+Two logins:
+- **Viewer** (`PORTAL_USER` / `PORTAL_PASSWORD`): sees everything, changes nothing.
+- **Admin** (set up with `tools.admin_setup`): also sees the bot log and the
+  admin activity trail, and can pause/resume new trades, switch single markets
+  off/on, close all positions (type CLOSE), reset the daily kill switch, and
+  lower position size or change a venue's daily limit (2–10%). Size can never
+  go above the research sizing.
 
-Basic auth sends the password with each request, so the portal listens on
-127.0.0.1 only. From your laptop, open an SSH tunnel to the VPS and browse
-locally:
-```bash
-ssh -L 8080:127.0.0.1:8080 you@your-vps     # then open http://localhost:8080
-```
+Every admin action needs a fresh 6-digit authenticator code; a code works
+once, and 5 wrong codes lock admin for 10 minutes. The portal does not trade:
+it queues the command in `trading.db`; the bot applies it within about a
+minute, records the result and sends a Telegram alert. Views always open the
+database read-only.
+
+The portal listens on 127.0.0.1 only. To open it from your phone, use
+Tailscale (`docs/REMOTE_ACCESS.md`), never a public port.
 
 ## Deploy (run it 24/7)
 `trading.db` and a rotating `trader.log` are written to `$TRADER_DATA_DIR`

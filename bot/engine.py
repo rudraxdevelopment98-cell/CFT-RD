@@ -20,6 +20,10 @@ class Engine:
         # Live adapters (ccxt / IG) don't echo a stop back on position(), so
         # relying on the broker alone would leave live positions unprotected.
         self.stops = {}                               # symbol -> stop price
+        # Admin switches (bot/control.py). They block NEW entries only; stops,
+        # exits and the kill switch keep working so open risk is still managed.
+        self.paused = False
+        self.disabled = set()
 
     def _cash(self):
         return getattr(self.broker, "cash", None)
@@ -60,7 +64,8 @@ class Engine:
         # ---- act on signal ----
         if pos and signal == "exit":
             self._do_close(market, price, "exit signal")
-        elif not pos and signal == "enter" and equity is not None:
+        elif (not pos and signal == "enter" and equity is not None
+              and not self.paused and sym not in self.disabled):
             open_n = self.broker.open_count()
             if self.risk.can_open(open_n):
                 stake = self.risk.stake(equity)

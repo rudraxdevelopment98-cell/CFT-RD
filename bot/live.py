@@ -18,6 +18,7 @@ from __future__ import annotations
 import time
 import traceback
 
+from .control import Controller
 from .database import DbStateStore, utcnow
 from .engine import Engine
 from .retry import with_backoff
@@ -205,6 +206,17 @@ class LiveTrader:
         self.heartbeat_s = heartbeat_s
         self._clock = clock
         self._t0 = clock()
+        self.control = Controller(db, venues, notify=self.notify) if db else None
+
+    def _poll_control(self):
+        """Run admin commands from the portal. Never lets a bad command stop
+        the trading loop."""
+        if not self.control:
+            return
+        try:
+            self.control.poll()
+        except Exception as e:
+            self.notify(f"CRITICAL: admin command handling failed: {e}")
 
     def _beat(self, status, error=None):
         if self.db:
@@ -214,6 +226,7 @@ class LiveTrader:
                 pass                                  # never let monitoring kill trading
 
     def tick_all(self):
+        self._poll_control()
         ts = utcnow()                                 # one timestamp per cycle
         errors = []
         for v in self.venues:
@@ -235,6 +248,7 @@ class LiveTrader:
             left -= chunk
             if left > 0:
                 self._beat("idle")
+                self._poll_control()                  # admin commands within ~1 min
 
     def run(self, max_cycles=None):
         """Loop forever (or `max_cycles` times, for tests/cron)."""

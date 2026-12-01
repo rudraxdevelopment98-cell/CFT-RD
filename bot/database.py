@@ -13,7 +13,10 @@ Tables (the four asked for, plus a small key/value table):
     positions         currently open positions (deleted on close)
     heartbeats        "I'm alive" pings + errors, for the portal's health badge
     equity_snapshots  account value per venue per cycle (equity curve)
-    kv                small JSON settings: risk state, paper cash, run mode
+    kv                small JSON settings: risk state, paper cash, run mode,
+                      admin controls (pause, disabled markets, risk overrides)
+    commands          admin actions queued by the portal, run by the bot;
+                      also the audit trail of who did what and when
 """
 from __future__ import annotations
 
@@ -43,6 +46,10 @@ CREATE TABLE IF NOT EXISTS equity_snapshots(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp TEXT, venue TEXT, total_equity REAL, cash REAL, unrealized_pnl REAL);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS commands(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT, requested_by TEXT, action TEXT, payload TEXT,
+    status TEXT, result TEXT, done_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_trades_exit ON trades(exit_time);
 CREATE INDEX IF NOT EXISTS ix_equity_ts ON equity_snapshots(timestamp);
 """
@@ -182,6 +189,32 @@ class Database:
         return {"trades": n, "wins": r["wins"] or 0,
                 "win_rate": (r["wins"] or 0) / n if n else None,
                 "realized_pnl": r["realized"], "fees": r["fees"]}
+
+    # ---- admin commands (portal -> bot) -------------------------------- #
+    def add_command(self, action: str, payload: dict | None, requested_by: str) -> int:
+        with self.tx() as c:
+            cur = c.execute(
+                "INSERT INTO commands(created_at, requested_by, action, payload, status)"
+                " VALUES(?,?,?,?, 'pending')",
+                (utcnow(), requested_by, action, json.dumps(payload or {})))
+            return cur.lastrowid
+
+    def pending_commands(self) -> list[dict]:
+        rows = self._rows("SELECT * FROM commands WHERE status='pending' ORDER BY id")
+        for r in rows:
+            r["payload"] = json.loads(r["payload"] or "{}")
+        return rows
+
+    def finish_command(self, cid: int, status: str, result: str):
+        with self.tx() as c:
+            c.execute("UPDATE commands SET status=?, result=?, done_at=? WHERE id=?",
+                      (status, result, utcnow(), cid))
+
+    def commands(self, limit=20) -> list[dict]:
+        rows = self._rows("SELECT * FROM commands ORDER BY id DESC LIMIT ?", (limit,))
+        for r in rows:
+            r["payload"] = json.loads(r["payload"] or "{}")
+        return rows
 
     # ---- heartbeats ---------------------------------------------------- #
     def heartbeat(self, status, uptime_seconds=0.0, error_message=None):

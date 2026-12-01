@@ -49,6 +49,24 @@ tr:last-child td{border-bottom:0}
 .pill.open{color:var(--up);border-color:var(--up)}
 .foot{font-size:.8rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between}
 .err{border:1px solid var(--down);color:var(--down);border-radius:10px;padding:10px 14px;font-size:.88rem}
+/* admin */
+.admin{border-color:var(--accent)}
+.admin h2{color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.box{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.box h3{margin:0;font-size:.9rem}
+.box p{margin:0;font-size:.82rem;color:var(--muted)}
+button{font:inherit;font-size:.85rem;padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--fg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.danger{border-color:var(--down);color:var(--down)}
+button.on{border-color:var(--up);color:var(--up)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{font:inherit;font-size:.88rem;padding:6px 9px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#code{font-family:var(--mono);letter-spacing:.25em;width:8.5em}
+.msg{font-size:.85rem} .msg.ok{color:var(--up)} .msg.bad{color:var(--down)}
+pre.logs{margin:0;max-height:320px;overflow:auto;font:12px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
 <body>
@@ -58,6 +76,7 @@ tr:last-child td{border-bottom:0}
     <div class="status">
       <span class="badge off" id="badge"><span class="dot"></span><span id="badgeText">Checking…</span></span>
       <span class="chip mode" id="mode">mode: –</span>
+      <span class="chip" id="paused" style="color:var(--down);border-color:var(--down)" hidden>PAUSED: no new trades</span>
       <span class="chip" id="who">read-only</span>
     </div>
   </header>
@@ -92,7 +111,56 @@ tr:last-child td{border-bottom:0}
     </table></div>
   </section>
 
-  <div class="foot"><span id="updated">–</span><span>Refreshes every 10 s · this portal cannot change anything</span></div>
+  <section class="panel admin" id="admin" hidden>
+    <h2>Admin controls</h2>
+    <div class="row">
+      <label for="code">Authenticator code</label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <span class="msg" id="adminMsg">Every action needs a fresh 6-digit code from your authenticator app.</span>
+    </div>
+    <div class="grid">
+      <div class="box">
+        <h3>Trading</h3>
+        <p id="pauseState">–</p>
+        <div class="row"><button type="button" id="btnPause">Pause new trades</button><button type="button" id="btnResume">Resume</button></div>
+      </div>
+      <div class="box">
+        <h3>Markets</h3>
+        <p>Off = no new trades on that market. Open positions keep their stops.</p>
+        <div class="row" id="marketBtns"></div>
+      </div>
+      <div class="box">
+        <h3>Risk</h3>
+        <p id="riskState">–</p>
+        <div class="row"><label for="scale">Size</label>
+          <select id="scale"><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select>
+          <button type="button" id="btnScale">Set size</button></div>
+        <div class="row"><label for="limVenue">Daily limit</label><select id="limVenue"></select>
+          <input id="limPct" type="number" min="2" max="10" step="0.5" style="width:5.5em" aria-label="Daily limit percent"> %
+          <button type="button" id="btnLimit">Set</button></div>
+      </div>
+      <div class="box">
+        <h3>Kill switch</h3>
+        <p>Clears today's daily-loss halt and restarts the day from current equity.</p>
+        <div class="row"><button type="button" id="btnReset">Reset kill switch</button></div>
+      </div>
+      <div class="box">
+        <h3>Emergency</h3>
+        <p>Sells every open position now and pauses new trades. Type CLOSE to unlock.</p>
+        <div class="row"><input id="closeConfirm" placeholder="CLOSE" style="width:7em" aria-label="Type CLOSE">
+          <button type="button" class="danger" id="btnClose" disabled>Close all positions</button></div>
+      </div>
+    </div>
+    <h2>Admin activity</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Requested</th><th>By</th><th>Action</th><th>Details</th><th>Status</th><th>Result</th></tr></thead>
+      <tbody id="cmds"><tr><td colspan="6" class="empty">No admin actions yet.</td></tr></tbody>
+    </table></div>
+    <div class="row"><h2 style="margin-right:auto">Bot log</h2><button type="button" id="btnLogs">Load last 200 lines</button></div>
+    <pre class="logs" id="logs" hidden></pre>
+  </section>
+
+  <div class="foot"><span id="updated">–</span><span id="footNote">Refreshes every 10 s · read-only view</span></div>
 </div>
 
 <script>
@@ -122,7 +190,8 @@ function renderStatus(s){
     : (s.state === 'idle' ? 'Online · waiting for next check' : 'Online');
   b.title = s.last_heartbeat ? `Last heartbeat ${when(s.last_heartbeat)} · uptime ${dur(s.uptime_seconds)}` : '';
   $('mode').textContent = 'mode: ' + (s.mode || '–');
-  $('who').textContent = `read-only · signed in as ${s.user}`;
+  $('paused').hidden = !s.paused;
+  $('who').textContent = s.role === 'admin' ? `admin · signed in as ${s.user}` : `read-only · signed in as ${s.user}`;
   const e = $('error');
   if (s.last_error && s.seconds_since_heartbeat != null) {
     e.hidden = false; e.textContent = `Last error (${when(s.last_error_at)}): ${s.last_error}`;
@@ -178,11 +247,73 @@ function renderTrades(rows){
     : '<tr><td colspan="9" class="empty">No closed trades yet.</td></tr>';
 }
 
+// ---- admin -------------------------------------------------------------- //
+let adminState = null;
+const pctTxt = v => (v*100).toFixed(v*100 % 1 ? 1 : 0) + '%';
+function adminMsg(text, ok){ const m = $('adminMsg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+
+async function send(action, payload, extra){
+  const code = $('code').value.trim();
+  if (!/^\d{6}$/.test(code)) { adminMsg('Enter the 6-digit code from your authenticator app first.', false); $('code').focus(); return; }
+  try {
+    const r = await fetch(new URL('/api/admin/commands', location.origin), {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({action, payload: payload || {}, code, ...(extra || {})})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { adminMsg(j.detail || `Refused (HTTP ${r.status})`, false); return; }
+    $('code').value = ''; adminMsg(`${action} queued. The bot applies it within about a minute; you'll also get a Telegram alert.`, true);
+    loadAdmin();
+  } catch (e) { adminMsg('Could not reach the portal: ' + e.message, false); }
+}
+
+function renderAdmin(s){
+  adminState = s; const c = s.controls || {paused:false, disabled:[], size_scale:1, daily_limits:{}};
+  $('pauseState').textContent = c.paused ? 'New trades are PAUSED. Stops and exits still run.' : 'Active: the bot may open new trades.';
+  $('btnPause').disabled = c.paused; $('btnResume').disabled = !c.paused;
+  const off = new Set(c.disabled || []);
+  $('marketBtns').innerHTML = s.markets.map(m => `<button type="button" data-sym="${esc(m.symbol)}" class="${off.has(m.symbol) ? 'danger' : 'on'}">${esc(m.name)}: ${off.has(m.symbol) ? 'off' : 'on'}</button>`).join('') || '<span class="s">No markets yet.</span>';
+  $('marketBtns').querySelectorAll('button').forEach(b => b.onclick = () =>
+    send(off.has(b.dataset.sym) ? 'market_on' : 'market_off', {symbol: b.dataset.sym}));
+  const lims = Object.entries(c.daily_limits || {}).map(([v, p]) => `${v} ${pctTxt(p)}`).join(', ');
+  $('riskState').textContent = `Size ${pctTxt(c.size_scale)} of research sizing (max 100%). Daily limits: ${lims || 'defaults'}.`;
+  $('scale').value = String(c.size_scale);
+  const sel = $('limVenue'), cur = sel.value;
+  sel.innerHTML = s.venues.map(v => `<option>${esc(v)}</option>`).join(''); if (cur) sel.value = cur;
+  $('cmds').innerHTML = s.commands.length ? s.commands.map(x => `<tr><td>${when(x.created_at)}</td><td>${esc(x.requested_by)}</td>
+    <td><b>${esc(x.action)}</b></td><td>${esc(Object.keys(x.payload || {}).length ? JSON.stringify(x.payload) : '–')}</td>
+    <td><span class="pill ${x.status === 'done' ? 'open' : ''}">${esc(x.status)}</span></td><td>${esc(x.result || '–')}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">No admin actions yet.</td></tr>';
+}
+
+async function loadAdmin(){
+  try { renderAdmin(await get('/api/admin/state')); } catch (e) { adminMsg('Admin data unavailable: ' + e.message, false); }
+}
+
+$('btnPause').onclick = () => send('pause');
+$('btnResume').onclick = () => send('resume');
+$('btnReset').onclick = () => send('reset_kill_switch');
+$('btnScale').onclick = () => send('set_risk', {size_scale: Number($('scale').value)});
+$('btnLimit').onclick = () => {
+  const pct = Number($('limPct').value);
+  if (!(pct >= 2 && pct <= 10)) { adminMsg('Daily limit must be between 2% and 10%.', false); return; }
+  send('set_risk', {daily_loss_limit_pct: {[$('limVenue').value]: pct / 100}});
+};
+$('closeConfirm').oninput = e => { $('btnClose').disabled = e.target.value.trim() !== 'CLOSE'; };
+$('btnClose').onclick = () => { send('close_all', {}, {confirm: 'CLOSE'}); $('closeConfirm').value = ''; $('btnClose').disabled = true; };
+$('btnLogs').onclick = async () => {
+  try { const j = await get('/api/admin/logs?lines=200'); const el = $('logs'); el.hidden = false;
+        el.textContent = j.lines.join('\n') || 'Log is empty.'; el.scrollTop = el.scrollHeight; }
+  catch (e) { adminMsg('Could not load logs: ' + e.message, false); }
+};
+
 let equityRows = [];
 async function refresh(){
   try {
     const [s, m, e, p, t] = await Promise.all(['/api/status','/api/metrics','/api/equity?limit=1000','/api/positions','/api/trades?limit=50'].map(get));
     renderStatus(s); renderMetrics(m); equityRows = e; renderChart(e); renderPositions(p); renderTrades(t);
+    const isAdmin = s.role === 'admin';
+    $('admin').hidden = !isAdmin;
+    $('footNote').textContent = 'Refreshes every 10 s · ' + (isAdmin ? 'admin: actions need an authenticator code' : 'read-only view');
+    if (isAdmin) loadAdmin();
     $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
   } catch (err) {
     $('badge').className = 'badge off'; $('badgeText').textContent = 'Portal unreachable';

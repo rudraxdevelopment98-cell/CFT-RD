@@ -21,6 +21,17 @@ from bot.database import Database
 from bot.retry import ResilientBroker
 from bot.logconf import setup_logging
 
+def load_env():
+    """Read .env (Telegram, IG, Kraken, portal settings) for every mode."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+    except ImportError:
+        pass  # env may be exported directly; dotenv is just a convenience
+
+
+load_env()
+
 # Where state snapshots + logs live. Point it at a mounted volume in Docker so
 # they survive a container/host restart.
 DATA_DIR = os.getenv("TRADER_DATA_DIR", ".")

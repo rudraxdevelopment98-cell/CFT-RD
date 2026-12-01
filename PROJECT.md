@@ -92,8 +92,14 @@ The engine is identical in paper and live — only the broker + data source swap
       DFB expiry, throttle, re-login). Live sizing matches research (1/N per
       venue); kill switch 8% crypto / 5% IG; daily timeframe default; GBP
       pairs. DB/broker reconciliation each cycle. CI on every push.
-- [ ] **Next**: IG demo run to confirm epics + minimum sizes; monthly
-      re-validation job; control actions in the portal.
+- [x] **IG demo connected**: epics + minimum sizes confirmed (`tools/ig_check.py`).
+- [x] **v0.4 Admin portal**: viewer/admin logins, authenticator (TOTP) code on
+      every action, lockout, command queue run by the bot (`bot/control.py`):
+      pause/resume, market off/on, close all, kill-switch reset, risk down-only.
+      Audit trail + Telegram alert per action. Remote access via Tailscale.
+- [ ] **Next**: run the bot on the owner's PC (paper-live, then IG demo);
+      mode switch from the portal (needs a restart supervisor); monthly
+      re-validation job.
 
 > `[~]` = code wired and unit-tested offline, but still needs a real
 > demo/tiny-size run with live credentials before trusting it with money.
