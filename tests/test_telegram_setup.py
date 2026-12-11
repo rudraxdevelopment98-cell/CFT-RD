@@ -41,3 +41,4 @@ def test_admin_setup_writes_settings_after_a_correct_code(tmp_path, monkeypatch)
     text = env.read_text()
     assert "PORTAL_ADMIN_USER=owner" in text and f"PORTAL_ADMIN_TOTP={secret}" in text
     assert "PORTAL_USER=viewer" in text
+    assert "PORTAL_PASSWORD=a-long-admin-password" in text   # viewer set too

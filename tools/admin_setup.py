@@ -2,6 +2,7 @@
 
     python -m tools.admin_setup
 
+0. If no viewer (read-only) login exists yet, asks for its password first.
 1. Asks for an admin username and password (typing is hidden).
 2. Creates an authenticator secret and shows it (and a QR code if the optional
    `qrcode` package is installed) to add to Google/Microsoft Authenticator.
@@ -33,7 +34,14 @@ def read_env(path):
 
 def main(env_path=".env"):
     env = read_env(env_path)
-    viewer = env.get("PORTAL_USER", "viewer")
+    viewer = env.get("PORTAL_USER") or "viewer"
+    if not env.get("PORTAL_PASSWORD"):
+        print(f"First, a password for the read-only login '{viewer}' (just looks, never changes).")
+        vpw = getpass.getpass(f"Viewer password (at least 8 characters, hidden): ")
+        if len(vpw) < 8:
+            sys.exit("Too short. Use at least 8 characters.")
+        upsert_env(env_path, {"PORTAL_USER": viewer, "PORTAL_PASSWORD": vpw})
+        print("Viewer login saved.\n")
     user = input("Admin username [owner]: ").strip() or "owner"
     if user == viewer:
         sys.exit(f"Pick a different name from the viewer login ({viewer}).")
