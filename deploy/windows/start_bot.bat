@@ -6,5 +6,5 @@ title Trading bot
 echo [%date% %time%] starting bot...
 venv\Scripts\python run.py --paperlive
 echo [%date% %time%] bot stopped, restarting in 30 seconds (close this window to stop)
-timeout /t 30 /nobreak >nul
+ping -n 31 127.0.0.1 >nul
 goto loop
