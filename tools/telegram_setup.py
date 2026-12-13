@@ -13,10 +13,23 @@ from __future__ import annotations
 
 import getpass
 import os
+import re
 import sys
 import time
 
 API = "https://api.telegram.org/bot{token}/{method}"
+TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
+
+
+def clean_token(raw: str) -> str | None:
+    """Pull the token out of whatever was pasted (BotFather's whole message,
+    stray spaces or quotes, a leading 'bot'). None if no token is in it."""
+    m = TOKEN_RE.search(raw or "")
+    return m.group(0) if m else None
+
+
+def masked(token: str) -> str:
+    return f"{token[:4]}...{token[-4:]} ({len(token)} characters)"
 
 
 def latest_chat_id(updates: dict):
@@ -58,14 +71,26 @@ def call(session, token, method, **params):
     return data
 
 
-def main(env_path=".env"):
+def main(env_path=".env", show=False):
     import requests
     s = requests.Session()
-    token = getpass.getpass("Paste your bot token from @BotFather (hidden): ").strip()
+    prompt = "Paste your bot token from @BotFather"
+    raw = input(prompt + ": ") if show else getpass.getpass(prompt + " (hidden): ")
+    token = clean_token(raw)
+    if not token:
+        got = len(raw.strip())
+        sys.exit(f"No bot token found in what was pasted ({got} characters arrived).\n"
+                 "The paste may not have reached this window. Try again with the token\n"
+                 "visible:   venv\\Scripts\\python -m tools.telegram_setup --show\n"
+                 "A token looks like 123456789:AAH... (numbers, a colon, then ~35 letters).")
+    print(f"Got token {masked(token)}")
     try:
         me = call(s, token, "getMe")["result"]
+    except requests.RequestException as e:
+        sys.exit(f"Could not reach Telegram from this computer: {e}")
     except Exception as e:
-        sys.exit(f"That token didn't work: {e}")
+        sys.exit(f"Telegram refused that token ({e}). Copy it again from @BotFather;\n"
+                 "if needed send /token to @BotFather to see it, or /revoke for a new one.")
     print(f"Token OK: your bot is @{me['username']}")
     print(f"Now open Telegram, find @{me['username']}, press Start and send it any message.")
 
@@ -85,4 +110,4 @@ def main(env_path=".env"):
 
 
 if __name__ == "__main__":
-    main()
+    main(show="--show" in sys.argv)

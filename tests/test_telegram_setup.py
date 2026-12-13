@@ -42,3 +42,13 @@ def test_admin_setup_writes_settings_after_a_correct_code(tmp_path, monkeypatch)
     assert "PORTAL_ADMIN_USER=owner" in text and f"PORTAL_ADMIN_TOTP={secret}" in text
     assert "PORTAL_USER=viewer" in text
     assert "PORTAL_PASSWORD=a-long-admin-password" in text   # viewer set too
+
+
+def test_clean_token_finds_the_token_in_messy_paste():
+    from tools.telegram_setup import clean_token, masked
+    tok = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_x"
+    assert clean_token(tok) == tok
+    assert clean_token(f"  'bot{tok}' ") == tok
+    assert clean_token(f"Use this token to access the HTTP API:\n{tok}\nKeep it secure") == tok
+    assert clean_token("") is None and clean_token("hello") is None
+    assert masked(tok).startswith("1234...") and "(46 characters)" in masked(tok)
